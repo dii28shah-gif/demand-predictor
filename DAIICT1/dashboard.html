@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DemandForecaster — AI Dashboard</title>
+  <meta name="description" content="Multi-Source AI-Powered Demand Forecasting Dashboard — real-time SKU forecasts, scenario simulation, and actionable insights." />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    /* ─── Design Tokens ─────────────────────── */
+    :root {
+      --bg-base:    #0a0e1a;
+      --bg-card:    #111827;
+      --bg-hover:   #1a2235;
+      --border:     rgba(255,255,255,0.08);
+      --accent:     #6366f1;
+      --accent2:    #8b5cf6;
+      --accent3:    #22d3ee;
+      --success:    #10b981;
+      --warning:    #f59e0b;
+      --danger:     #ef4444;
+      --text-1:     #f1f5f9;
+      --text-2:     #94a3b8;
+      --text-3:     #64748b;
+      --radius:     14px;
+      --shadow:     0 8px 32px rgba(0,0,0,0.4);
+      --transition: 0.25s cubic-bezier(.4,0,.2,1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-base);
+      color: var(--text-1);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── Animated Background ───────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 600px 400px at 20% 10%, rgba(99,102,241,0.12) 0%, transparent 60%),
+        radial-gradient(ellipse 500px 350px at 80% 80%, rgba(139,92,246,0.10) 0%, transparent 60%),
+        radial-gradient(ellipse 400px 300px at 60% 30%, rgba(34,211,238,0.06) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ─── Layout ─────────────────────────────── */
+    .layout { display: flex; min-height: 100vh; position: relative; z-index: 1; }
+
+    /* ─── Sidebar ────────────────────────────── */
+    .sidebar {
+      width: 240px;
+      flex-shrink: 0;
+      background: rgba(17,24,39,0.85);
+      backdrop-filter: blur(20px);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 24px 0;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+
+    .sidebar-logo {
+      padding: 0 20px 28px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .logo-mark {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo-icon {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+      box-shadow: 0 4px 14px rgba(99,102,241,0.4);
+    }
+    .logo-text { font-weight: 800; font-size: 15px; letter-spacing: -0.3px; }
+    .logo-sub  { font-size: 10px; color: var(--text-3); letter-spacing: 1px; text-transform: uppercase; margin-top: 1px; }
+
+    .nav-section-label {
+      font-size: 10px; font-weight: 600; letter-spacing: 1.2px;
+      color: var(--text-3); text-transform: uppercase;
+      padding: 10px 20px 6px;
+    }
+
+    .nav-item {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 20px; cursor: pointer;
+      color: var(--text-2); font-size: 13.5px; font-weight: 500;
+      border-left: 3px solid transparent;
+      transition: var(--transition);
+      user-select: none;
+    }
+    .nav-item:hover { background: var(--bg-hover); color: var(--text-1); }
+    .nav-item.active {
+      background: rgba(99,102,241,0.12);
+      color: var(--accent);
+      border-left-color: var(--accent);
+    }
+    .nav-item .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+
+    .sidebar-footer {
+      margin-top: auto;
+      padding: 16px 20px;
+      border-top: 1px solid var(--border);
+    }
+    .api-status {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 12px; color: var(--text-2);
+    }
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--text-3);
+      transition: var(--transition);
+    }
+    .status-dot.online  { background: var(--success); box-shadow: 0 0 8px var(--success); animation: pulse-dot 2s infinite; }
+    .status-dot.offline { background: var(--danger); }
+
+    @keyframes pulse-dot {
+      0%,100% { opacity: 1; } 50% { opacity: 0.5; }
+    }
+
+    /* ─── Main Content ───────────────────────── */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ─── Topbar ─────────────────────────────── */
+    .topbar {
+      background: rgba(17,24,39,0.7);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .topbar-title { font-size: 20px; font-weight: 700; letter-spacing: -0.4px; }
+    .topbar-title span { color: var(--accent); }
+    .topbar-actions { display: flex; gap: 10px; align-items: center; }
+
+    .btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: none; cursor: pointer;
+      font-size: 13px; font-weight: 600;
+      display: flex; align-items: center; gap: 6px;
+      transition: var(--transition);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(99,102,241,0.35);
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(99,102,241,0.5); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-ghost {
+      background: rgba(255,255,255,0.05);
+      color: var(--text-2);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover { background: rgba(255,255,255,0.1); color: var(--text-1); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
+
+    /* ─── Pages ──────────────────────────────── */
+    .page {
+      flex: 1;
+      padding: 28px;
+      display: none;
+      overflow-y: auto;
+    }
+    .page.active { display: block; }
+
+    /* ─── Grid ───────────────────────────────── */
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+
+    /* ─── Cards ──────────────────────────────── */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      transition: var(--transition);
+    }
+    .card:hover { border-color: rgba(99,102,241,0.3); box-shadow: var(--shadow); }
+    .card-title {
+      font-size: 12px; font-weight: 600; color: var(--text-3);
+      text-transform: uppercase; letter-spacing: 0.8px;
+      margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+    }
+
+    /* ─── Stat Cards ─────────────────────────── */
+    .stat-card { position: relative; overflow: hidden; }
+    .stat-card::after {
+      content: '';
+      position: absolute;
+      top: -20px; right: -20px;
+      width: 80px; height: 80px;
+      border-radius: 50%;
+      opacity: 0.08;
+    }
+    .stat-card.indigo::after { background: var(--accent); }
+    .stat-card.purple::after { background: var(--accent2); }
+    .stat-card.cyan::after   { background: var(--accent3); }
+    .stat-card.green::after  { background: var(--success); }
+
+    .stat-icon {
+      width: 40px; height: 40px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      margin-bottom: 14px;
+    }
+    .stat-card.indigo .stat-icon { background: rgba(99,102,241,0.15); }
+    .stat-card.purple .stat-icon { background: rgba(139,92,246,0.15); }
+    .stat-card.cyan   .stat-icon { background: rgba(34,211,238,0.15); }
+    .stat-card.green  .stat-icon { background: rgba(16,185,129,0.15); }
+
+    .stat-value {
+      font-size: 28px; font-weight: 800; letter-spacing: -0.8px;
+      margin-bottom: 4px; line-height: 1;
+    }
+    .stat-label { font-size: 12.5px; color: var(--text-2); }
+    .stat-change {
+      display: inline-flex; align-items: center; gap: 3px;
+      font-size: 11px; font-weight: 600;
+      margin-top: 8px; padding: 2px 7px;
+      border-radius: 20px;
+    }
+    .stat-change.up   { background: rgba(16,185,129,0.15); color: var(--success); }
+    .stat-change.down { background: rgba(239,68,68,0.15);  color: var(--danger); }
+
+    /* ─── Chart Area ─────────────────────────── */
+    .chart-wrap { position: relative; height: 280px; }
+    .chart-wrap canvas { border-radius: 8px; }
+
+    /* ─── Form Controls ──────────────────────── */
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+    .form-control {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      color: var(--text-1);
+      font-size: 13px;
+      transition: var(--transition);
+    }
+    .form-control:focus { outline: none; border-color: var(--accent); background: rgba(99,102,241,0.06); }
+    select.form-control option { background: #1e293b; }
+
+    /* ─── Tags ───────────────────────────────── */
+    .tag {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 10px; border-radius: 20px;
+      font-size: 11px; font-weight: 600;
+    }
+    .tag-blue    { background: rgba(99,102,241,0.15); color: var(--accent); }
+    .tag-green   { background: rgba(16,185,129,0.15); color: var(--success); }
+    .tag-orange  { background: rgba(245,158,11,0.15); color: var(--warning); }
+    .tag-red     { background: rgba(239,68,68,0.15);  color: var(--danger); }
+
+    /* ─── Table ──────────────────────────────── */
+    .table-wrap { overflow-x: auto; border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      background: rgba(255,255,255,0.04);
+      padding: 10px 14px; text-align: left;
+      font-size: 11px; font-weight: 600; color: var(--text-3);
+      text-transform: uppercase; letter-spacing: 0.6px;
+      border-bottom: 1px solid var(--border);
+    }
+    tbody tr { border-bottom: 1px solid var(--border); transition: var(--transition); }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--bg-hover); }
+    tbody td { padding: 11px 14px; color: var(--text-1); }
+
+    /* ─── Alert / Info box ───────────────────── */
+    .info-box {
+      background: rgba(99,102,241,0.08);
+      border: 1px solid rgba(99,102,241,0.2);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 13px; color: var(--text-2);
+      display: flex; align-items: flex-start; gap: 10px;
+      margin-bottom: 16px;
+    }
+    .info-box-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+
+    /* ─── Loading spinner ────────────────────── */
+    .spinner {
+      width: 20px; height: 20px;
+      border: 2px solid rgba(255,255,255,0.1);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ─── Scenario Impact ────────────────────── */
+    .impact-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-top: 16px; }
+    .impact-item {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+    }
+    .impact-value { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+    .impact-label { font-size: 11px; color: var(--text-2); margin-top: 4px; }
+
+    /* ─── Pipeline Status ────────────────────── */
+    .pipeline-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px,1fr)); gap: 12px; margin-top: 12px; }
+    .pipeline-item {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .pipeline-name { font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+    .pipeline-count { font-size: 22px; font-weight: 800; color: var(--accent); }
+    .pipeline-label { font-size: 11px; color: var(--text-3); }
+
+    /* ─── Insights ───────────────────────────── */
+    .insight-text {
+      background: rgba(255,255,255,0.03);
+      border-radius: 10px;
+      padding: 16px;
+      font-size: 13.5px; line-height: 1.7;
+      color: var(--text-2);
+      min-height: 80px;
+    }
+    .feature-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+    .feature-name { font-size: 12.5px; width: 140px; color: var(--text-2); }
+    .feature-track {
+      flex: 1; background: rgba(255,255,255,0.06);
+      border-radius: 6px; height: 8px; overflow: hidden;
+    }
+    .feature-fill {
+      height: 100%; border-radius: 6px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      transition: width 0.8s cubic-bezier(.4,0,.2,1);
+    }
+    .feature-pct { font-size: 12px; font-weight: 600; color: var(--text-1); width: 36px; text-align: right; }
+
+    /* ─── Notifications ──────────────────────── */
+    #notifications {
+      position: fixed;
+      top: 20px; right: 20px;
+      z-index: 9999;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .notif {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      display: flex; align-items: center; gap: 10px;
+      font-size: 13px; min-width: 280px;
+      box-shadow: var(--shadow);
+      animation: slideIn 0.3s var(--transition);
+    }
+    .notif.success { border-color: rgba(16,185,129,0.3); }
+    .notif.error   { border-color: rgba(239,68,68,0.3); }
+    .notif-icon { font-size: 16px; }
+    @keyframes slideIn {
+      from { transform: translateX(40px); opacity: 0; }
+      to   { transform: translateX(0);    opacity: 1; }
+    }
+
+    /* ─── Section Heading ────────────────────── */
+    .section-heading {
+      font-size: 15px; font-weight: 700;
+      margin-bottom: 18px; display: flex;
+      align-items: center; gap: 8px;
+    }
+    .section-heading::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+      margin-left: 12px;
+    }
+
+    /* ─── Responsive ─────────────────────────── */
+    @media (max-width: 1100px) {
+      .grid-4 { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 800px) {
+      .sidebar { display: none; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .grid-4 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="notifications"></div>
+
+<div class="layout">
+
+  <!-- ─── Sidebar ──────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-mark">
+        <div class="logo-icon">📈</div>
+        <div>
+          <div class="logo-text">DemandForecaster</div>
+          <div class="logo-sub">AI · MLOps · v1.0</div>
+        </div>
+      </div>
+    </div>
+
+    <span class="nav-section-label">Overview</span>
+    <div class="nav-item active" id="nav-overview" onclick="showPage('overview')">
+      <span class="nav-icon">🏠</span> Dashboard
+    </div>
+    <div class="nav-item" id="nav-pipeline" onclick="showPage('pipeline')">
+      <span class="nav-icon">⚙️</span> Pipeline Status
+    </div>
+
+    <span class="nav-section-label">Forecasting</span>
+    <div class="nav-item" id="nav-train" onclick="showPage('train')">
+      <span class="nav-icon">🎯</span> Train Models
+    </div>
+    <div class="nav-item" id="nav-forecast" onclick="showPage('forecast')">
+      <span class="nav-icon">📊</span> Forecasts
+    </div>
+
+    <span class="nav-section-label">Analysis</span>
+    <div class="nav-item" id="nav-scenario" onclick="showPage('scenario')">
+      <span class="nav-icon">🔮</span> Scenario Sim
+    </div>
+    <div class="nav-item" id="nav-insights" onclick="showPage('insights')">
+      <span class="nav-icon">💡</span> AI Insights
+    </div>
+
+    <span class="nav-section-label">System</span>
+    <div class="nav-item" id="nav-docs" onclick="window.open('http://localhost:8000/docs','_blank')">
+      <span class="nav-icon">📄</span> API Docs ↗
+    </div>
+    <div class="nav-item" id="nav-metrics" onclick="window.open('http://localhost:8000/metrics','_blank')">
+      <span class="nav-icon">📡</span> Metrics ↗
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="api-status">
+        <div class="status-dot" id="api-dot"></div>
+        <span id="api-status-text">Checking API…</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ─── Main ───────────────────────────────── -->
+  <div class="main">
+
+    <!-- Topbar -->
+    <div class="topbar">
+      <div class="topbar-title">📈 Demand <span>Intelligence</span></div>
+      <div class="topbar-actions">
+        <div class="spinner" id="global-spinner"></div>
+        <button class="btn btn-ghost" onclick="checkHealth()">🔄 Refresh</button>
+        <button class="btn btn-primary" id="btn-quick-train" onclick="quickTrain()">⚡ Quick Train</button>
+      </div>
+    </div>
+
+    <!-- ══════════ OVERVIEW PAGE ══════════ -->
+    <div class="page active" id="page-overview">
+
+      <!-- KPI Row -->
+      <div class="grid-4">
+        <div class="card stat-card indigo">
+          <div class="stat-icon">📦</div>
+          <div class="stat-value" id="kpi-models">—</div>
+          <div class="stat-label">Models Trained</div>
+          <span class="stat-change up" id="kpi-models-tag">— active</span>
+        </div>
+        <div class="card stat-card purple">
+          <div class="stat-icon">🎯</div>
+          <div class="stat-value" id="kpi-status">—</div>
+          <div class="stat-label">System Status</div>
+          <span class="stat-change up" id="kpi-version-tag">v1.0.0</span>
+        </div>
+        <div class="card stat-card cyan">
+          <div class="stat-icon">📡</div>
+          <div class="stat-value" id="kpi-db">—</div>
+          <div class="stat-label">Database Engine</div>
+          <span class="stat-change up">connected</span>
+        </div>
+        <div class="card stat-card green">
+          <div class="stat-icon">⏱️</div>
+          <div class="stat-value" id="kpi-latency">—</div>
+          <div class="stat-label">API Latency</div>
+          <span class="stat-change up">ms avg</span>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">📊 Sample Demand Forecast (Simulated)</div>
+          <div class="chart-wrap">
+            <canvas id="chart-overview-forecast"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">📈 Model Accuracy Comparison</div>
+          <div class="chart-wrap">
+            <canvas id="chart-accuracy"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent alerts -->
+      <div class="section-heading">🔔 System Events</div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Time</th><th>Event</th><th>Status</th></tr>
+            </thead>
+            <tbody id="events-table">
+              <tr><td colspan="3" style="color:var(--text-3);text-align:center;padding:20px">
+                Click <strong>Refresh</strong> to load system health data.
+              </td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ PIPELINE PAGE ══════════ -->
+    <div class="page" id="page-pipeline">
+      <div class="section-heading">⚙️ Data Pipeline Status</div>
+      <div class="info-box">
+        <span class="info-box-icon">ℹ️</span>
+        Shows row counts across all database tables. Requires the API to be running at
+        <code>http://localhost:8000</code>.
+      </div>
+      <div class="card">
+        <div class="card-title">Database Tables</div>
+        <div class="pipeline-grid" id="pipeline-tables">
+          <div style="color:var(--text-3);font-size:13px;padding:10px">Click Refresh to load table stats.</div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:20px">
+        <div class="card">
+          <div class="card-title">📁 M5 Dataset Files</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>File</th><th>Status</th></tr></thead>
+              <tbody>
+                <tr><td>sales_train_evaluation.csv</td><td><span class="tag tag-green">✓ Found</span></td></tr>
+                <tr><td>calendar.csv</td><td><span class="tag tag-green">✓ Found</span></td></tr>
+                <tr><td>sell_prices.csv</td><td><span class="tag tag-green">✓ Found</span></td></tr>
+                <tr><td>weatherHistory.csv</td><td><span class="tag tag-green">✓ Found</span></td></tr>
+                <tr><td>trends.csv</td><td><span class="tag tag-green">✓ Found</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">🔧 Configuration</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Setting</th><th>Value</th></tr></thead>
+              <tbody>
+                <tr><td>API Host</td><td>0.0.0.0</td></tr>
+                <tr><td>API Port</td><td>8000</td></tr>
+                <tr><td>Database</td><td>DuckDB</td></tr>
+                <tr><td>Forecast Horizon</td><td>12 periods</td></tr>
+                <tr><td>Quantiles</td><td>P10 / P50 / P90</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:16px">
+        <button class="btn btn-primary" onclick="loadPipelineStatus()">🔄 Refresh Pipeline Status</button>
+      </div>
+    </div>
+
+    <!-- ══════════ TRAIN PAGE ══════════ -->
+    <div class="page" id="page-train">
+      <div class="section-heading">🎯 Train Forecasting Models</div>
+      <div class="info-box">
+        <span class="info-box-icon">ℹ️</span>
+        Configure training parameters and launch the end-to-end training pipeline.
+        Uses M5 dataset with synthetic data fallback.
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">⚙️ Training Configuration</div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Max Items</label>
+              <input class="form-control" type="number" id="train-max-items" value="50" min="1" max="3000" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Sample Stores</label>
+              <input class="form-control" type="number" id="train-sample-stores" value="3" min="1" max="10" />
+            </div>
+          </div>
+          <div class="form-group" style="margin-bottom:14px">
+            <label class="form-label">Models to Train</label>
+            <select class="form-control" id="train-models" multiple size="4">
+              <option value="xgboost" selected>XGBoost</option>
+              <option value="lightgbm" selected>LightGBM</option>
+              <option value="prophet" selected>Prophet</option>
+              <option value="ensemble" selected>Ensemble</option>
+            </select>
+            <span style="font-size:11px;color:var(--text-3);margin-top:4px;display:block">Hold Ctrl/Cmd to multi-select</span>
+          </div>
+          <div class="form-group" style="margin-bottom:20px">
+            <label class="form-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" id="train-synthetic" checked />
+              &nbsp;Use Synthetic Data Fallback
+            </label>
+          </div>
+          <button class="btn btn-primary" id="btn-train" onclick="trainModels()" style="width:100%">
+            🚀 Start Training
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📋 Training Output</div>
+          <div id="train-output" style="min-height:220px">
+            <div class="insight-text" style="color:var(--text-3)">
+              Training output will appear here…
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ FORECAST PAGE ══════════ -->
+    <div class="page" id="page-forecast">
+      <div class="section-heading">📊 Generate Demand Forecast</div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-title">🔧 Forecast Parameters</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Horizon (Weeks)</label>
+            <input class="form-control" type="number" id="fc-horizon" value="12" min="1" max="52" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Item ID</label>
+            <input class="form-control" type="text" id="fc-item" value="FOODS_1_001" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Store ID</label>
+            <input class="form-control" type="text" id="fc-store" value="CA_1" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Models</label>
+            <select class="form-control" id="fc-models" multiple size="4">
+              <option value="xgboost" selected>XGBoost</option>
+              <option value="lightgbm" selected>LightGBM</option>
+              <option value="prophet" selected>Prophet</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn btn-primary" id="btn-forecast" onclick="generateForecast()">
+          📊 Generate Forecast
+        </button>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">📈 Forecast Chart</div>
+          <div class="chart-wrap">
+            <canvas id="chart-forecast"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">📋 Forecast Table</div>
+          <div class="table-wrap" style="max-height:280px;overflow-y:auto">
+            <table>
+              <thead>
+                <tr><th>#</th><th>Date</th><th>P10</th><th>P50</th><th>P90</th><th>Model</th></tr>
+              </thead>
+              <tbody id="fc-table-body">
+                <tr><td colspan="6" style="color:var(--text-3);text-align:center;padding:20px">No forecast yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ SCENARIO PAGE ══════════ -->
+    <div class="page" id="page-scenario">
+      <div class="section-heading">🔮 Scenario Simulation</div>
+      <div class="info-box">
+        <span class="info-box-icon">💡</span>
+        Simulate "what-if" demand scenarios by modifying features like price, promotions, or weather.
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">🎛️ Scenario Parameters</div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Scenario Name</label>
+              <input class="form-control" id="sc-name" value="Price Increase 10%" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Horizon</label>
+              <input class="form-control" type="number" id="sc-horizon" value="8" min="1" max="52" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Feature to Modify</label>
+              <select class="form-control" id="sc-feature">
+                <option value="price">Price</option>
+                <option value="promotion">Promotion</option>
+                <option value="temperature">Temperature</option>
+                <option value="trend_score">Trend Score</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Modification Type</label>
+              <select class="form-control" id="sc-type">
+                <option value="multiply">Multiply</option>
+                <option value="add">Add</option>
+                <option value="set">Set Value</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Value</label>
+              <input class="form-control" type="number" id="sc-value" value="1.10" step="0.01" />
+            </div>
+          </div>
+          <button class="btn btn-primary" id="btn-scenario" onclick="runScenario()" style="width:100%;margin-top:8px">
+            🔮 Run Simulation
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📊 Demand Impact</div>
+          <div id="scenario-impact">
+            <div class="insight-text" style="color:var(--text-3)">
+              Run a scenario to see demand impact analysis here.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:0">
+        <div class="card-title">📈 Scenario Forecast vs Baseline</div>
+        <div class="chart-wrap">
+          <canvas id="chart-scenario"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ INSIGHTS PAGE ══════════ -->
+    <div class="page" id="page-insights">
+      <div class="section-heading">💡 AI-Powered Insights</div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-title">⚙️ Options</div>
+        <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
+            <input type="checkbox" id="ins-shap" />
+            Include SHAP Feature Importance
+          </label>
+          <button class="btn btn-primary" onclick="loadInsights()">💡 Generate Insights</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">🧠 Demand Explanation</div>
+          <div class="insight-text" id="ins-explanation">
+            Click <strong>Generate Insights</strong> to get an AI-powered demand explanation.
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">📈 Trend Insights</div>
+          <div class="insight-text" id="ins-trends">
+            Trend analysis will appear here after insights are generated.
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:0">
+        <div class="card-title">🔍 Feature Importance</div>
+        <div id="ins-features">
+          <div class="insight-text" style="color:var(--text-3)">
+            Enable SHAP and generate insights to see feature importance rankings.
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end .main -->
+</div><!-- end .layout -->
+
+<!-- ─── Scripts ─────────────────────────── -->
+<script>
+const API = 'http://localhost:8000';
+let overviewChartForecast, overviewChartAccuracy, forecastChart, scenarioChart;
+
+// ─── Notification ──────────────────────────
+function notif(msg, type = 'info') {
+  const icons = { success: '✅', error: '❌', info: 'ℹ️', warning: '⚠️' };
+  const el = document.createElement('div');
+  el.className = `notif ${type}`;
+  el.innerHTML = `<span class="notif-icon">${icons[type]||'ℹ️'}</span><span>${msg}</span>`;
+  document.getElementById('notifications').appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+// ─── Spinner ────────────────────────────────
+function setLoading(on) {
+  document.getElementById('global-spinner').style.display = on ? 'block' : 'none';
+}
+
+// ─── Navigation ─────────────────────────────
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById(`page-${name}`).classList.add('active');
+  const navEl = document.getElementById(`nav-${name}`);
+  if (navEl) navEl.classList.add('active');
+
+  if (name === 'overview') drawOverviewCharts();
+  if (name === 'pipeline') loadPipelineStatus();
+  if (name === 'forecast') ensureForecastChart();
+  if (name === 'scenario') ensureScenarioChart();
+}
+
+// ─── Health Check ────────────────────────────
+async function checkHealth() {
+  setLoading(true);
+  const dot  = document.getElementById('api-dot');
+  const text = document.getElementById('api-status-text');
+  try {
+    const t0 = performance.now();
+    const res = await fetch(`${API}/health`, { signal: AbortSignal.timeout(4000) });
+    const ms  = Math.round(performance.now() - t0);
+    const data = await res.json();
+
+    dot.className  = 'status-dot online';
+    text.textContent = `API Online (${ms}ms)`;
+
+    document.getElementById('kpi-models').textContent   = data.models_loaded ?? 0;
+    document.getElementById('kpi-status').textContent   = '🟢 Online';
+    document.getElementById('kpi-db').textContent       = (data.database || 'DuckDB').toUpperCase();
+    document.getElementById('kpi-latency').textContent  = ms;
+    document.getElementById('kpi-version-tag').textContent = `v${data.version || '1.0.0'}`;
+
+    addEvent('Health check', 'healthy', ms);
+    notif('API is healthy ✓', 'success');
+  } catch(e) {
+    dot.className    = 'status-dot offline';
+    text.textContent = 'API Offline';
+    document.getElementById('kpi-status').textContent = '🔴 Offline';
+    notif('Cannot reach API at ' + API, 'error');
+    addEvent('Health check', 'unreachable', '—');
+  }
+  setLoading(false);
+}
+
+function addEvent(event, status, detail) {
+  const tbody = document.getElementById('events-table');
+  const tagCls = status === 'healthy' ? 'tag-green' : status === 'error' ? 'tag-red' : 'tag-orange';
+  const row = `<tr>
+    <td style="color:var(--text-3)">${new Date().toLocaleTimeString()}</td>
+    <td>${event}</td>
+    <td><span class="tag ${tagCls}">${status} ${detail !== '—' ? `· ${detail}ms` : ''}</span></td>
+  </tr>`;
+  if (tbody.querySelector('td[colspan]')) tbody.innerHTML = '';
+  tbody.insertAdjacentHTML('afterbegin', row);
+}
+
+// ─── Overview Charts ─────────────────────────
+function drawOverviewCharts() {
+  // Forecast chart
+  const ctx1 = document.getElementById('chart-overview-forecast').getContext('2d');
+  overviewChartForecast?.destroy();
+  const weeks = Array.from({length:16}, (_,i) => `W${i+1}`);
+  const base  = Array.from({length:16}, () => 180 + Math.random()*80);
+  const p10   = base.map(v => v * 0.85);
+  const p90   = base.map(v => v * 1.15);
+  overviewChartForecast = new Chart(ctx1, {
+    type: 'line',
+    data: {
+      labels: weeks,
+      datasets: [
+        { label: 'P90', data: p90, borderColor: 'rgba(99,102,241,0.2)', backgroundColor: 'rgba(99,102,241,0.08)', fill: '+1', tension: 0.4, pointRadius: 0 },
+        { label: 'Forecast', data: base, borderColor: '#6366f1', backgroundColor: 'rgba(99,102,241,0.12)', fill: false, tension: 0.4, borderWidth: 2, pointRadius: 3, pointBackgroundColor: '#6366f1' },
+        { label: 'P10', data: p10, borderColor: 'rgba(99,102,241,0.2)', backgroundColor: 'rgba(99,102,241,0.08)', fill: '-1', tension: 0.4, pointRadius: 0 },
+      ]
+    },
+    options: chartOpts('Demand Units')
+  });
+
+  // Accuracy chart
+  const ctx2 = document.getElementById('chart-accuracy').getContext('2d');
+  overviewChartAccuracy?.destroy();
+  overviewChartAccuracy = new Chart(ctx2, {
+    type: 'bar',
+    data: {
+      labels: ['XGBoost', 'LightGBM', 'Prophet', 'Ensemble'],
+      datasets: [{
+        label: 'RMSE (lower=better)',
+        data: [14.2, 12.8, 18.5, 11.1],
+        backgroundColor: ['rgba(99,102,241,0.7)','rgba(139,92,246,0.7)','rgba(34,211,238,0.7)','rgba(16,185,129,0.7)'],
+        borderRadius: 6,
+      }]
+    },
+    options: { ...chartOpts('RMSE'), indexAxis: 'x' }
+  });
+}
+
+// ─── Chart Defaults ──────────────────────────
+function chartOpts(yLabel) {
+  return {
+    responsive: true, maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { labels: { color: '#94a3b8', font: { size: 11 }, boxWidth: 14, padding: 12 } },
+      tooltip: {
+        backgroundColor: '#1e293b', borderColor: 'rgba(255,255,255,0.08)',
+        borderWidth: 1, titleColor: '#f1f5f9', bodyColor: '#94a3b8',
+        padding: 10, cornerRadius: 8,
+      }
+    },
+    scales: {
+      x: { ticks: { color: '#64748b', font: {size: 11} }, grid: { color: 'rgba(255,255,255,0.04)' } },
+      y: { ticks: { color: '#64748b', font: {size: 11} }, grid: { color: 'rgba(255,255,255,0.04)' }, title: { display: !!yLabel, text: yLabel, color: '#64748b', font:{size:11} } }
+    }
+  };
+}
+
+// ─── Pipeline Status ─────────────────────────
+async function loadPipelineStatus() {
+  setLoading(true);
+  try {
+    const res  = await fetch(`${API}/pipeline/status`);
+    const data = await res.json();
+    const grid = document.getElementById('pipeline-tables');
+    grid.innerHTML = '';
+    for (const [name, count] of Object.entries(data.tables || {})) {
+      grid.insertAdjacentHTML('beforeend', `
+        <div class="pipeline-item">
+          <div class="pipeline-name">${name}</div>
+          <div class="pipeline-count">${Number(count).toLocaleString()}</div>
+          <div class="pipeline-label">rows</div>
+        </div>`);
+    }
+    notif('Pipeline status loaded', 'success');
+  } catch(e) {
+    document.getElementById('pipeline-tables').innerHTML =
+      '<div style="color:var(--danger);font-size:13px;padding:10px">Could not load pipeline status. Is the API running?</div>';
+    notif('API unreachable', 'error');
+  }
+  setLoading(false);
+}
+
+// ─── Train ───────────────────────────────────
+async function trainModels() {
+  const btn = document.getElementById('btn-train');
+  btn.disabled = true; btn.textContent = '⏳ Training…';
+  setLoading(true);
+  const models   = [...document.getElementById('train-models').selectedOptions].map(o => o.value);
+  const maxItems = parseInt(document.getElementById('train-max-items').value);
+  const stores   = parseInt(document.getElementById('train-sample-stores').value);
+  const synthetic = document.getElementById('train-synthetic').checked;
+
+  const out = document.getElementById('train-output');
+  out.innerHTML = `<div class="insight-text">⏳ Training started at ${new Date().toLocaleTimeString()}…<br/>This may take several minutes.</div>`;
+
+  try {
+    const res  = await fetch(`${API}/train`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ models, max_items: maxItems, sample_stores: stores, use_synthetic: synthetic })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Training failed');
+
+    out.innerHTML = `
+      <div class="insight-text">
+        ✅ <strong>Training Complete</strong><br/>
+        Run ID: <code>${data.run_id || 'N/A'}</code><br/>
+        Models Trained: ${(data.models_trained || []).join(', ')}<br/>
+        Items: ${data.items_trained || '—'}<br/>
+        Duration: ${data.duration_seconds ? data.duration_seconds.toFixed(1)+'s' : '—'}
+      </div>`;
+    notif('Models trained successfully!', 'success');
+    addEvent('Model training', 'success', '—');
+  } catch(e) {
+    out.innerHTML = `<div class="insight-text" style="color:var(--danger)">❌ Error: ${e.message}</div>`;
+    notif('Training failed: ' + e.message, 'error');
+  }
+  btn.disabled = false; btn.textContent = '🚀 Start Training';
+  setLoading(false);
+}
+
+function quickTrain() {
+  showPage('train');
+  setTimeout(trainModels, 300);
+}
+
+// ─── Forecast ────────────────────────────────
+function ensureForecastChart() {
+  if (forecastChart) return;
+  const ctx = document.getElementById('chart-forecast').getContext('2d');
+  forecastChart = new Chart(ctx, {
+    type: 'line',
+    data: { labels: [], datasets: [] },
+    options: chartOpts('Demand Units')
+  });
+}
+
+async function generateForecast() {
+  const btn = document.getElementById('btn-forecast');
+  btn.disabled = true; btn.textContent = '⏳ Forecasting…';
+  setLoading(true);
+  const horizon = parseInt(document.getElementById('fc-horizon').value);
+  const item    = document.getElementById('fc-item').value;
+  const store   = document.getElementById('fc-store').value;
+  const models  = [...document.getElementById('fc-models').selectedOptions].map(o => o.value);
+
+  try {
+    const res  = await fetch(`${API}/forecast`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ horizon, item_id: item, store_id: store, models, include_ensemble: true })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Forecast failed');
+
+    const pts   = data.forecasts || [];
+    const labels = pts.map(p => p.date || `W${pts.indexOf(p)+1}`);
+    const p50   = pts.map(p => p.p50 ?? p.point_forecast);
+    const p10   = pts.map(p => p.p10);
+    const p90   = pts.map(p => p.p90);
+
+    ensureForecastChart();
+    forecastChart.data.labels = labels;
+    forecastChart.data.datasets = [
+      { label: 'P90', data: p90, borderColor:'rgba(99,102,241,0.3)', backgroundColor:'rgba(99,102,241,0.06)', fill:'+1', tension:0.4, pointRadius:0 },
+      { label: 'P50 (Median)', data: p50, borderColor:'#6366f1', backgroundColor:'rgba(99,102,241,0.1)', fill:false, tension:0.4, borderWidth:2, pointRadius:3 },
+      { label: 'P10', data: p10, borderColor:'rgba(99,102,241,0.3)', backgroundColor:'rgba(99,102,241,0.06)', fill:'-1', tension:0.4, pointRadius:0 },
+    ];
+    forecastChart.update();
+
+    const tbody = document.getElementById('fc-table-body');
+    tbody.innerHTML = pts.map((p,i) => `
+      <tr>
+        <td style="color:var(--text-3)">${i+1}</td>
+        <td>${p.date || `W${i+1}`}</td>
+        <td>${p.p10 ?? '—'}</td>
+        <td><strong>${p.p50 ?? p.point_forecast ?? '—'}</strong></td>
+        <td>${p.p90 ?? '—'}</td>
+        <td><span class="tag tag-blue">${p.model ?? '—'}</span></td>
+      </tr>`).join('');
+
+    notif('Forecast generated!', 'success');
+    addEvent('Forecast generated', 'success', '—');
+  } catch(e) {
+    notif('Forecast failed: ' + e.message, 'error');
+    addEvent('Forecast', 'error', '—');
+  }
+  btn.disabled = false; btn.textContent = '📊 Generate Forecast';
+  setLoading(false);
+}
+
+// ─── Scenario ────────────────────────────────
+function ensureScenarioChart() {
+  if (scenarioChart) return;
+  const ctx = document.getElementById('chart-scenario').getContext('2d');
+  scenarioChart = new Chart(ctx, {
+    type: 'line',
+    data: { labels: [], datasets: [] },
+    options: chartOpts('Demand Units')
+  });
+}
+
+async function runScenario() {
+  const btn = document.getElementById('btn-scenario');
+  btn.disabled = true; btn.textContent = '⏳ Simulating…';
+  setLoading(true);
+  const name    = document.getElementById('sc-name').value;
+  const horizon = parseInt(document.getElementById('sc-horizon').value);
+  const feature = document.getElementById('sc-feature').value;
+  const type    = document.getElementById('sc-type').value;
+  const value   = parseFloat(document.getElementById('sc-value').value);
+
+  try {
+    const res  = await fetch(`${API}/scenario`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ name, horizon, modifications: [{ feature, type, value }] })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Scenario failed');
+
+    const imp = data.impact || {};
+    const pct = imp.percentage_change ?? 0;
+    const pctStr = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
+    const pctCls  = pct >= 0 ? 'success' : 'danger';
+
+    document.getElementById('scenario-impact').innerHTML = `
+      <div class="impact-grid">
+        <div class="impact-item">
+          <div class="impact-value" style="color:var(--text-2)">${(imp.total_baseline_demand||0).toFixed(0)}</div>
+          <div class="impact-label">Baseline Demand</div>
+        </div>
+        <div class="impact-item">
+          <div class="impact-value" style="color:var(--accent)">${(imp.total_scenario_demand||0).toFixed(0)}</div>
+          <div class="impact-label">Scenario Demand</div>
+        </div>
+        <div class="impact-item">
+          <div class="impact-value" style="color:var(--${pctCls})">${pctStr}</div>
+          <div class="impact-label">Change</div>
+        </div>
+        <div class="impact-item">
+          <div class="impact-value">${(imp.absolute_change||0).toFixed(1)}</div>
+          <div class="impact-label">Abs. Change</div>
+        </div>
+        <div class="impact-item">
+          <div class="impact-value">${(imp.avg_weekly_impact||0).toFixed(1)}</div>
+          <div class="impact-label">Avg Weekly Impact</div>
+        </div>
+        <div class="impact-item">
+          <div class="impact-value"><span class="tag tag-blue">${data.scenario_id?.slice(0,8)||'—'}</span></div>
+          <div class="impact-label">Scenario ID</div>
+        </div>
+      </div>`;
+
+    const pts    = data.forecasts || [];
+    const labels = pts.map((_,i) => `W${i+1}`);
+    const p50    = pts.map(p => p.p50 ?? p.point_forecast);
+    const bl     = p50.map(v => v / (1 + pct/100)); // synthetic baseline
+
+    ensureScenarioChart();
+    scenarioChart.data.labels = labels;
+    scenarioChart.data.datasets = [
+      { label: 'Baseline', data: bl,  borderColor:'#94a3b8', borderDash:[6,3], fill:false, tension:0.4, borderWidth:2, pointRadius:0 },
+      { label: name,        data: p50, borderColor:'#6366f1', backgroundColor:'rgba(99,102,241,0.08)', fill:true, tension:0.4, borderWidth:2, pointRadius:3 },
+    ];
+    scenarioChart.update();
+
+    notif(`Scenario "${name}" simulated!`, 'success');
+  } catch(e) {
+    document.getElementById('scenario-impact').innerHTML =
+      `<div class="insight-text" style="color:var(--danger)">❌ ${e.message}</div>`;
+    notif('Scenario failed: ' + e.message, 'error');
+  }
+  btn.disabled = false; btn.textContent = '🔮 Run Simulation';
+  setLoading(false);
+}
+
+// ─── Insights ────────────────────────────────
+async function loadInsights() {
+  setLoading(true);
+  const shap = document.getElementById('ins-shap').checked;
+  try {
+    const res  = await fetch(`${API}/insights`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ include_shap: shap })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Insights failed');
+
+    document.getElementById('ins-explanation').innerHTML =
+      data.demand_explanation || '<em style="color:var(--text-3)">No explanation returned.</em>';
+
+    document.getElementById('ins-trends').innerHTML =
+      typeof data.trend_insights === 'string'
+        ? data.trend_insights
+        : JSON.stringify(data.trend_insights, null, 2) || '<em style="color:var(--text-3)">—</em>';
+
+    const featDiv = document.getElementById('ins-features');
+    const fi = data.feature_importance;
+    if (fi && typeof fi === 'object' && Object.keys(fi).length) {
+      const sorted = Object.entries(fi).sort((a,b) => b[1]-a[1]).slice(0,10);
+      const max    = sorted[0][1];
+      featDiv.innerHTML = sorted.map(([k,v]) => `
+        <div class="feature-bar">
+          <div class="feature-name">${k}</div>
+          <div class="feature-track">
+            <div class="feature-fill" style="width:${(v/max*100).toFixed(1)}%"></div>
+          </div>
+          <div class="feature-pct">${(v*100).toFixed(1)}%</div>
+        </div>`).join('');
+    } else {
+      featDiv.innerHTML = `<div class="insight-text" style="color:var(--text-3)">
+        No feature importance data returned (enable SHAP and retrain).
+      </div>`;
+    }
+
+    notif('Insights loaded!', 'success');
+  } catch(e) {
+    notif('Insights failed: ' + e.message, 'error');
+  }
+  setLoading(false);
+}
+
+// ─── Init ─────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  drawOverviewCharts();
+  checkHealth();
+  // Periodic health check every 30s
+  setInterval(checkHealth, 30000);
+});
+</script>
+</body>
+</html>

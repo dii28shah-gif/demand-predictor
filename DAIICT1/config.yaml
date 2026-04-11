@@ -1,0 +1,113 @@
+# ============================================================
+# Multi-Source Demand Forecasting System — Configuration
+# ============================================================
+
+app:
+  name: "DemandForecaster"
+  version: "1.0.0"
+  debug: true
+  log_level: "INFO"
+
+database:
+  # DuckDB for local development; switch to PostgreSQL for production
+  engine: "duckdb"
+  duckdb_path: "data/forecaster.duckdb"
+  # PostgreSQL connection (production)
+  # postgres_url: "postgresql://user:pass@localhost:5432/demand_forecast"
+
+api:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 4
+  cors_origins:
+    - "http://localhost:3000"
+    - "http://localhost:5173"
+
+data_sources:
+  m5_dataset:
+    sales_path: "sales_train_evaluation.csv"
+    calendar_path: "calendar.csv"
+    prices_path: "sell_prices.csv"
+  openweather:
+    api_key: "${OPENWEATHER_API_KEY}"
+    base_url: "https://api.openweathermap.org/data/2.5"
+  google_trends:
+    timeframe: "today 12-m"
+    geo: "US"
+  world_bank:
+    indicators:
+      inflation: "FP.CPI.TOTL.ZG"
+      fuel_price: "EP.PMP.SGAS.CD"
+      unemployment: "SL.UEM.TOTL.ZS"
+    country: "USA"
+
+feature_engineering:
+  lag_periods: [1, 2, 4, 8, 12]
+  rolling_windows: [4, 8, 12, 26]
+  seasonal_periods: [52]
+
+models:
+  prophet:
+    enabled: true
+    changepoint_prior_scale: 0.05
+    seasonality_mode: "multiplicative"
+  xgboost:
+    enabled: true
+    n_estimators: 500
+    max_depth: 8
+    learning_rate: 0.05
+    early_stopping_rounds: 50
+  lightgbm:
+    enabled: true
+    n_estimators: 500
+    max_depth: 8
+    learning_rate: 0.05
+    num_leaves: 63
+  lstm:
+    enabled: true
+    hidden_size: 128
+    num_layers: 2
+    dropout: 0.2
+    sequence_length: 26
+    epochs: 50
+    batch_size: 64
+    learning_rate: 0.001
+
+ensemble:
+  method: "weighted_average"
+  optimize_weights: true
+  validation_window: 12  # weeks
+
+forecasting:
+  horizon: 12  # weeks ahead
+  quantiles: [0.10, 0.50, 0.90]
+  hierarchy_levels: ["national", "region", "store", "sku"]
+  reconciliation: "mint"  # MinT / bottom-up
+
+scenario_engine:
+  max_simulations: 100
+  default_scenarios:
+    - name: "price_increase_10pct"
+      feature: "sell_price"
+      modifier: 1.10
+    - name: "supply_disruption"
+      feature: "supply_index"
+      modifier: 0.50
+    - name: "heatwave"
+      feature: "temperature"
+      modifier: 1.30
+
+cache:
+  enabled: false  # set true when Redis is available
+  redis_url: "redis://localhost:6379/0"
+  ttl_seconds: 3600
+
+monitoring:
+  prometheus_enabled: true
+  metrics_port: 9090
+
+llm:
+  provider: "openai"
+  model: "gpt-4o-mini"
+  api_key: "${OPENAI_API_KEY}"
+  max_tokens: 1024
