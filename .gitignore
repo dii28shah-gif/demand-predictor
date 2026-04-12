@@ -1,5 +1,5 @@
-*.csv
 *.zip
 .venv/
 __pycache__/
-data/sales/*.csv
+data/sales/m5_sales.csv
+data/sales/sell_prices.csv
